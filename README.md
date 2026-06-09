@@ -1,0 +1,2 @@
+# Visualizador Rítmico 3D - Ondas Pasteles
+Proyecto interactivo con Three.js y Web Audio API que captura el audio digital interno del navegador. Transforma las frecuencias musicales en ondas elásticas y fluidas con una paleta pastel dinámica que muta con los graves. Incluye interfaz *glassmorphism* y aislamiento de ruido para calma total en silencio.

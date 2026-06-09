@@ -1,0 +1,26 @@
+# --- Entorno de desarrollo / Editores ---
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# --- Sistema Operativo ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Node / Dependencias ---
+node_modules/
+package-lock.json
+yarn.lock
+.pnpm-lock.yaml
+
+# --- Archivos de Registro y Caché ---
+*.log
+.eslintcache
+.cache/
+dist/
+build/

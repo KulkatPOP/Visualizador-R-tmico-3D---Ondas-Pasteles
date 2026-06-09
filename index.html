@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador Rítmico - Audio Limpio con Instrucciones</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; overflow: hidden;
+            width: 100%; height: 100%;
+            background-color: #0b0b12;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        /* INTERFAZ SUPERPUESTA / CONTENEDOR */
+        #interfaz {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 10; pointer-events: none;
+        }
+
+        /* PANTALLA DE INSTRUCCIONES ESTILO RETRO-PASTEL */
+        .tarjeta-instrucciones {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 30px 40px;
+            border-radius: 24px;
+            max-width: 460px;
+            text-align: center;
+            pointer-events: auto;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+            transition: all 0.5s ease;
+        }
+
+        .tarjeta-instrucciones h2 {
+            margin-top: 0;
+            color: #ffcfe2;
+            font-size: 1.5rem;
+            letter-spacing: 1.5px;
+            text-shadow: 0 0 10px rgba(255, 207, 226, 0.2);
+        }
+
+        .tarjeta-instrucciones ol {
+            text-align: left;
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 0.95rem;
+            line-height: 1.6;
+            margin: 20px 0 30px 10px;
+            padding-left: 15px;
+        }
+
+        .tarjeta-instrucciones li {
+            margin-bottom: 12px;
+        }
+
+        .tarjeta-instrucciones strong {
+            color: #cbe3fc;
+        }
+
+        /* BOTÓN INTERACTIVO */
+        .btn-audio {
+            background: linear-gradient(135deg, #ffcfe2 0%, #cbe3fc 100%);
+            color: #3a3a54; border: none; padding: 15px 35px;
+            font-size: 1rem; font-weight: bold; letter-spacing: 2px;
+            border-radius: 50px; cursor: pointer;
+            box-shadow: 0 8px 25px rgba(255, 207, 226, 0.25);
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+        .btn-audio:hover {
+            transform: scale(1.03);
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.5);
+        }
+
+        /* NOTA DE ÉXITO CUANDO SE CONECTA */
+        #estado-exito {
+            color: #ccffef;
+            font-size: 1.1rem;
+            font-weight: 500;
+            letter-spacing: 1px;
+            display: none;
+            text-shadow: 0 0 15px rgba(204, 255, 239, 0.4);
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="interfaz">
+        <div class="tarjeta-instrucciones" id="panel-guiado">
+            <h2 id="titulo-guia">VISUALIZADOR INTERACTIVO</h2>
+            
+            <ol id="lista-pasos">
+                <li>Haz clic en el botón de abajo para iniciar la vinculación.</li>
+                <li>En la ventana del navegador, ve a la pestaña <strong>"Pestaña de Brave"</strong> (o Chrome).</li>
+                <li>Selecciona la pestaña donde tienes tu música (YouTube, Spotify, etc.).</li>
+                <li><strong>¡CRUCIAL!:</strong> Activa la casilla de verificación abajo a la izquierda que dice <strong>"Compartir audio de la pestaña"</strong>.</li>
+                <li>Presiona Compartir, regresa aquí y dale Play a tu canción.</li>
+            </ol>
+
+            <button class="btn-audio" id="btn-activar">VINCULAR AUDIO INTERNO</button>
+            <div id="estado-exito">✨ Modo Onda Pastel Activo • Escuchando música digital ✨</div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- 1. CONFIGURACIÓN THREE.JS ---
+        const escena = new THREE.Scene();
+        const camara = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+        camara.position.set(0, 1.2, 11);
+        camara.lookAt(0, 0, 0);
+
+        const renderizador = new THREE.WebGLRenderer({ antialias: true });
+        renderizador.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderizador.domElement);
+
+        escena.add(new THREE.AmbientLight(0xffffff, 0.75));
+        const luzDir = new THREE.DirectionalLight(0xffffff, 0.25);
+        luzDir.position.set(0, 4, 4);
+        escena.add(luzDir);
+
+        // --- 2. BARRAS EN ONDA ---
+        const CANT_BARRAS = 45; 
+        const anchoBarra = 0.18;
+        const espacio = 0.06;
+        const grupoBarras = new THREE.Group();
+        let listaBarras = [];
+
+        const matBarrasBase = new THREE.MeshStandardMaterial({ color: 0xccffef, roughness: 0.3, metalness: 0.1 });
+        const geoBarra = new THREE.BoxGeometry(anchoBarra, 1, 0.4);
+        
+        for (let i = 0; i < CANT_BARRAS; i++) {
+            const mallaBarra = new THREE.Mesh(geoBarra, matBarrasBase.clone()); 
+            let posX = (i - (CANT_BARRAS / 2)) * (anchoBarra + espacio);
+            mallaBarra.position.set(posX, 0, 0);
+            mallaBarra.scale.y = 0.01;
+            mallaBarra.position.y = 0.005;
+            grupoBarras.add(mallaBarra);
+            listaBarras.push(mallaBarra);
+        }
+        escena.add(grupoBarras);
+
+        const matFondo = new THREE.MeshBasicMaterial({ color: 0x0b0b12 });
+        const mallaFondo = new THREE.Mesh(new THREE.PlaneGeometry(50, 30), matFondo);
+        mallaFondo.position.z = -4;
+        escena.add(mallaFondo);
+
+        // --- 3. CAPTURA DIGITAL LIMPIA ---
+        let audioCtx = null;
+        let analizador = null;
+        let datosFrecuencia = null;
+        let escuchando = false;
+
+        document.getElementById('btn-activar').onclick = function() {
+            if (escuchando) return;
+
+            navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+                .then(stream => {
+                    if (stream.getAudioTracks().length === 0) {
+                        alert("Asegúrate de marcar la casilla 'Compartir audio' antes de seleccionar la pestaña.");
+                        stream.getTracks().forEach(track => track.stop());
+                        return;
+                    }
+
+                    stream.getVideoTracks().forEach(track => track.stop());
+
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    analizador = audioCtx.createAnalyser();
+                    analizador.fftSize = 128; 
+                    analizador.smoothingTimeConstant = 0.82; 
+
+                    const fuente = audioCtx.createMediaStreamSource(stream);
+                    fuente.connect(analizador);
+
+                    datosFrecuencia = new Uint8Array(analizador.frequencyBinCount);
+
+                    // TRANSICIÓN DE LA INTERFAZ: Esconder instrucciones y mostrar éxito
+                    document.getElementById('lista-pasos').style.display = 'none';
+                    document.getElementById('btn-activar').style.display = 'none';
+                    document.getElementById('titulo-guia').style.display = 'none';
+                    document.getElementById('estado-exito').style.display = 'block';
+                    
+                    // Reubicar la cajita suavemente hacia la parte inferior para que no estorbe la visualización
+                    const panel = document.getElementById('panel-guiado');
+                    panel.style.transform = 'translateY(220px) scale(0.9)';
+                    panel.style.background = 'rgba(255, 255, 255, 0.02)';
+
+                    escuchando = true;
+                })
+                .catch(err => {
+                    console.error("Error al capturar audio: ", err);
+                });
+        };
+
+        // --- 4. BUCLE DE MOVIMIENTO EN ONDAS ---
+        let hueBajos = 200; 
+        const UMBRAL_SILENCIO = 3; 
+
+        function animarVisualizador() {
+            requestAnimationFrame(animarVisualizador);
+
+            let colorFondoSilencio = new THREE.Color(0x0b0b12);
+            let colorBarrasSilencio = new THREE.Color(0xccffef);
+
+            if (escuchando && analizador) {
+                analizador.getByteFrequencyData(datosFrecuencia);
+
+                let sumaTotal = 0;
+                for (let i = 0; i < datosFrecuencia.length; i++) { sumaTotal += datosFrecuencia[i]; }
+                let volumenGeneral = sumaTotal / datosFrecuencia.length;
+
+                let sumaBajos = 0;
+                for (let i = 0; i < 3; i++) { sumaBajos += datosFrecuencia[i]; }
+                let promedioBajos = sumaBajos / 3;
+
+                if (volumenGeneral > UMBRAL_SILENCIO) {
+                    if (promedioBajos > 90) {
+                        hueBajos = (hueBajos + (promedioBajos * 0.013)) % 360;
+                    }
+
+                    let colorFondoPastel = new THREE.Color(`hsl(${(hueBajos + 140) % 360}, 25%, 11%)`);
+                    matFondo.color.lerp(colorFondoPastel, 0.04);
+
+                    for (let i = 0; i < CANT_BARRAS; i++) {
+                        let indiceDatos = i;
+                        if (i >= CANT_BARRAS / 2) { indiceDatos = CANT_BARRAS - 1 - i; }
+
+                        let magnitudAudio = datosFrecuencia[indiceDatos] || 0;
+                        let componenteOnda = Math.sin((performance.now() * 0.006) - (i * 0.25)) * 0.35;
+                        
+                        let escalaY = 0.01 + (magnitudAudio * 0.065) * (0.65 + componenteOnda);
+                        if (escalaY < 0.01) escalaY = 0.01;
+
+                        listaBarras[i].scale.y += (escalaY - listaBarras[i].scale.y) * 0.14;
+                        listaBarras[i].position.y = listaBarras[i].scale.y / 2;
+
+                        let colorIndividual = new THREE.Color(`hsl(${(hueBajos + (i * 1.2)) % 360}, 95%, 75%)`);
+                        listaBarras[i].material.color.lerp(colorIndividual, 0.08);
+                    }
+                    grupoBarras.rotation.y = Math.sin(performance.now() * 0.0003) * 0.08;
+
+                } else {
+                    matFondo.color.lerp(colorFondoSilencio, 0.12);
+                    for (let i = 0; i < CANT_BARRAS; i++) {
+                        listaBarras[i].scale.y += (0.01 - listaBarras[i].scale.y) * 0.22;
+                        listaBarras[i].position.y = listaBarras[i].scale.y / 2;
+                        listaBarras[i].material.color.lerp(colorBarrasSilencio, 0.12);
+                    }
+                    grupoBarras.rotation.y += (0 - grupoBarras.rotation.y) * 0.08;
+                }
+            }
+            renderizador.render(escena, camara);
+        }
+
+        window.addEventListener('resize', () => {
+            camara.aspect = window.innerWidth / window.innerHeight;
+            camara.updateProjectionMatrix();
+            renderizador.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animarVisualizador();
+    </script>
+</body>
+</html>
